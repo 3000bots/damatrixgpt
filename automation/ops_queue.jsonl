@@ -1,0 +1,2 @@
+{"event_type": "ghostbucks_alert", "message": "Test drop", "meta": {}, "source": "ghost_trigger", "lane": "OPS", "action": "Notify Ghostlight/Chango", "timestamp": "2026-03-23T17:28:46.706838+00:00"}
+{"event_type": "ghostbucks_alert", "message": "Hook test 2", "meta": {"delta": -25}, "source": "ghostlight_console", "prompt": "hook verification", "lane": "OPS", "action": "Notify Ghostlight/Chango", "timestamp": "2026-03-23T17:43:46.572074+00:00"}

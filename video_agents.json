@@ -1,0 +1,110 @@
+[
+  {
+    "id": "marcus",
+    "name": "Marcus",
+    "gender": "male",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "host"
+  },
+  {
+    "id": "sophia",
+    "name": "Sophia",
+    "gender": "female",
+    "country": "UK",
+    "language": "English",
+    "accent": "British",
+    "role": "strategist"
+  },
+  {
+    "id": "alex",
+    "name": "Alex",
+    "gender": "male",
+    "country": "Canada",
+    "language": "English",
+    "accent": "Canadian",
+    "role": "tech_explainer"
+  },
+  {
+    "id": "emma",
+    "name": "Emma",
+    "gender": "female",
+    "country": "Australia",
+    "language": "English",
+    "accent": "Australian",
+    "role": "hype_future"
+  },
+  {
+    "id": "nadia",
+    "name": "Nadia",
+    "gender": "female",
+    "country": "Germany",
+    "language": "English",
+    "accent": "German",
+    "role": "analytics_guru"
+  },
+  {
+    "id": "rico",
+    "name": "Rico",
+    "gender": "male",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "street_hustler"
+  },
+  {
+    "id": "jade",
+    "name": "Jade",
+    "gender": "female",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "brand_voice"
+  },
+  {
+    "id": "omar",
+    "name": "Omar",
+    "gender": "male",
+    "country": "UAE",
+    "language": "English",
+    "accent": "Middle Eastern",
+    "role": "systems_builder"
+  },
+  {
+    "id": "luna",
+    "name": "Luna",
+    "gender": "female",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "shortform_viral"
+  },
+  {
+    "id": "diesel",
+    "name": "Diesel",
+    "gender": "male",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "barber_boss"
+  },
+  {
+    "id": "kali",
+    "name": "Kali",
+    "gender": "female",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "fitness_coach"
+  },
+  {
+    "id": "nova",
+    "name": "Nova",
+    "gender": "female",
+    "country": "USA",
+    "language": "English",
+    "accent": "American",
+    "role": "ecom_sniper"
+  }
+]

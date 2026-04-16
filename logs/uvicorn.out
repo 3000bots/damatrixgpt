@@ -1,0 +1,53 @@
+2026-04-08 14:50:10,483 - uvicorn.error - INFO - Started server process [30148]
+2026-04-08 14:50:10,483 - uvicorn.error - INFO - Waiting for application startup.
+2026-04-08 14:50:10,483 - src.main - INFO - Starting up damatrixgpt platform...
+2026-04-08 14:50:10,483 - src.orchestration.engine - INFO - Registering strategy: simple_route
+2026-04-08 14:50:10,483 - src.orchestration.engine - INFO - Registering strategy: synthesize_sentiment
+2026-04-08 14:50:10,483 - src.orchestration.engine - INFO - Registering strategy: self_critique
+2026-04-08 14:50:10,483 - src.orchestration.engine - INFO - Registering strategy: multi_engine_ideation
+2026-04-08 14:50:10,483 - src.orchestration.engine - INFO - Registering strategy: proactive_goal_discovery
+2026-04-08 14:50:10,483 - src.orchestration.engine - INFO - Registering strategy: ghostlight_console
+2026-04-08 14:50:10,504 - src.services.vault_writer - INFO - VaultWriterService started. Base dir vault
+2026-04-08 14:50:10,505 - src.services.memory_timeline - INFO - MemoryTimelineService ready. Base dir vault
+2026-04-08 14:50:10,505 - src.services.ghostbucks_ledger - INFO - Ghostbucks ledger ready at damatrix-lab/ghostbucks_ledger.jsonl
+2026-04-08 14:50:10,505 - src.main - INFO - Skipping legacy Elvis adapter (handled inside SuperSpines).
+2026-04-08 14:50:10,505 - src.main - INFO - Found potential adapter class: MutationAdapter in src.integration.adapters.mutation_adapter
+2026-04-08 14:50:10,505 - src.integration.adapters.mutation_adapter - INFO - MutationAdapter config validated.
+Successfully registered adapter: mutationadapter
+2026-04-08 14:50:10,506 - src.main - INFO - Found potential adapter class: GoalEvaluationAdapter in src.integration.adapters.goal_evaluation_adapter
+2026-04-08 14:50:10,506 - src.integration.adapters.goal_evaluation_adapter - INFO - GoalEvaluationAdapter config validated.
+Successfully registered adapter: goalevaluationadapter
+2026-04-08 14:50:10,506 - src.main - INFO - Found potential adapter class: GhostOpsAdapter in src.integration.adapters.ghost_ops_adapter
+2026-04-08 14:50:10,506 - src.main - ERROR - Error processing/registering adapter from src.integration.adapters.ghost_ops_adapter: GhostOpsAdapter script not found: scripts/ops/ghostlight_ops.py
+2026-04-08 14:50:10,506 - src.main - INFO - Found potential adapter class: SentimentDummyAdapter in src.integration.adapters.sentiment_dummy_adapter
+SentimentDummyAdapter config validated.
+Successfully registered adapter: sentimentdummyadapter
+2026-04-08 14:50:10,506 - src.main - INFO - Found potential adapter class: ConstraintRelaxationAdapter in src.integration.adapters.constraint_relaxation_adapter
+2026-04-08 14:50:10,506 - src.integration.adapters.constraint_relaxation_adapter - INFO - ConstraintRelaxationAdapter config validated.
+Successfully registered adapter: constraintrelaxationadapter
+2026-04-08 14:50:10,507 - src.main - INFO - Found potential adapter class: ThreeThousandBotsAdapter in src.integration.adapters.three_thousand_bots_adapter
+Successfully registered adapter: threethousandbotsadapter
+2026-04-08 14:50:10,507 - src.main - INFO - Found potential adapter class: AnalogyAdapter in src.integration.adapters.analogy_adapter
+2026-04-08 14:50:10,507 - src.integration.adapters.analogy_adapter - INFO - AnalogyAdapter config validated.
+Successfully registered adapter: analogyadapter
+2026-04-08 14:50:10,507 - src.main - INFO - Found potential adapter class: AlienBotAdapter in src.integration.adapters.alienbot_adapter
+Successfully registered adapter: alienbotadapter
+2026-04-08 14:50:10,507 - src.main - INFO - Found potential adapter class: GhostlightPersonaAdapter in src.integration.adapters.ghostlight_persona_adapter
+2026-04-08 14:50:10,507 - src.integration.adapters.ghostlight_persona_adapter - INFO - GhostlightPersonaAdapter config validated (rule-based persona)
+Successfully registered adapter: ghostlightpersonaadapter
+2026-04-08 14:50:10,507 - src.main - INFO - Found potential adapter class: VideoAgentAdapter in src.integration.adapters.video_agent_adapter
+Successfully registered adapter: videoagentadapter
+2026-04-08 14:50:10,508 - src.main - INFO - Found potential adapter class: DummyAdapter in src.integration.adapters.dummy_adapter
+2026-04-08 14:50:10,508 - src.integration.adapters.dummy_adapter - INFO - DummyAdapter config validated.
+Successfully registered adapter: dummyadapter
+2026-04-08 14:50:10,508 - src.main - INFO - Found potential adapter class: CrossDomainAdapter in src.integration.adapters.cross_domain_adapter
+2026-04-08 14:50:10,508 - src.integration.adapters.cross_domain_adapter - INFO - CrossDomainAdapter config validated.
+Successfully registered adapter: crossdomainadapter
+2026-04-08 14:50:10,508 - src.main - INFO - Found potential adapter class: GoalDistillationAdapter in src.integration.adapters.goal_distillation_adapter
+2026-04-08 14:50:10,508 - src.integration.adapters.goal_distillation_adapter - INFO - GoalDistillationAdapter config validated.
+Successfully registered adapter: goaldistillationadapter
+2026-04-08 14:50:10,508 - src.main - INFO - Found potential adapter class: GhostlightAdapter in src.integration.adapters.ghostlight_adapter
+Successfully registered adapter: ghostlightadapter
+2026-04-08 14:50:10,509 - src.main - INFO - Startup complete.
+2026-04-08 14:50:10,509 - uvicorn.error - INFO - Application startup complete.
+2026-04-08 14:50:10,510 - uvicorn.error - INFO - Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)

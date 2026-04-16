@@ -1,0 +1,406 @@
+# src/orchestration/engine.py
+
+import logging
+import asyncio # Added for concurrent execution
+from typing import Any, Dict, Callable, Optional, List # Added List
+import httpx # Added for self-interaction
+import os # Added to get base URL if needed
+
+from ..integration.manager import IntegrationManager
+from ..context.manager import ContextManager
+
+logger = logging.getLogger(__name__)
+
+# Determine base URL for self-calls (adjust if running differently)
+SELF_BASE_URL = os.getenv("DAMATRIXGPT_BASE_URL", "http://localhost:8000")
+
+class OrchestrationEngine:
+    """Handles routing requests, orchestrating complex workflows, and enabling self-interaction/critique."""
+
+    def __init__(self, integration_manager: IntegrationManager, context_manager: ContextManager):
+        self.integration_manager = integration_manager
+        self.context_manager = context_manager
+        self.strategies: Dict[str, Callable] = {}
+        self._register_default_strategies()
+        # Initialize an async HTTP client for self-calls
+        self.http_client = httpx.AsyncClient()
+
+    def _register_default_strategies(self):
+        """Registers the built-in orchestration strategies."""
+        self.register_strategy("simple_route", self._simple_route_strategy)
+        self.register_strategy("synthesize_sentiment", self._synthesis_strategy)
+        self.register_strategy("self_critique", self._self_critique_strategy)
+        self.register_strategy("multi_engine_ideation", self._multi_engine_ideation_strategy) # New Novel Strategy
+        # Future strategies (Resonance, Exploration, Swarm, Autogenetic) can be registered here
+
+    def register_strategy(self, name: str, strategy_func: Callable):
+        """Registers a new orchestration strategy."""
+        if name in self.strategies:
+            logger.warning(f"Strategy 	{name}	 already registered. Overwriting.")
+        logger.info(f"Registering strategy: {name}")
+        self.strategies[name] = strategy_func
+
+    async def execute(self, request: Dict[str, Any], session_id: str, recursion_depth: int = 0) -> Dict[str, Any]:
+        """Executes the request using the appropriate orchestration strategy."""
+        MAX_RECURSION_DEPTH = 5 # Safety limit for self-calls
+        if recursion_depth > MAX_RECURSION_DEPTH:
+            logger.error(f"Max recursion depth ({MAX_RECURSION_DEPTH}) exceeded for session {session_id}")
+            return {"error": "Maximum recursion depth exceeded"}
+
+        # 1. Determine Strategy
+        strategy_name = request.get("strategy", "simple_route")
+        strategy_func = self.strategies.get(strategy_name)
+
+        if not strategy_func:
+            logger.error(f"Strategy 	{strategy_name}	 not found. Falling back to simple_route.")
+            strategy_name = "simple_route"
+            strategy_func = self.strategies["simple_route"]
+
+        logger.info(f"Executing strategy: {strategy_name} (Depth: {recursion_depth}) for session: {session_id}")
+
+        # 2. Load Context
+        context = self.context_manager.get_context(session_id)
+        request["context"] = context
+
+        # 3. Execute Strategy
+        try:
+            # Pass recursion depth to the strategy function
+            result = await strategy_func(request, session_id, recursion_depth)
+        except Exception as e:
+            logger.exception(f"Error executing strategy 	{strategy_name}	: {e}")
+            return {"error": f"Failed to execute strategy 	{strategy_name}	: {str(e)}"}
+
+        # 4. Update Context
+        if isinstance(result, dict) and "updated_context" in result:
+            self.context_manager.update_context(session_id, result["updated_context"])
+            final_result = {k: v for k, v in result.items() if k != "updated_context"}
+        else:
+            final_result = result
+
+        return final_result
+
+    # --- Internal Helper for Self-Calls ---
+    async def _make_self_call(self, payload: Dict[str, Any], session_id: str, current_depth: int) -> Dict[str, Any]:
+        """Makes an internal HTTP call to the /execute endpoint."""
+        target_url = f"{SELF_BASE_URL}/execute"
+        # Ensure session_id is passed for context continuity
+        payload["session_id"] = session_id
+        # Add recursion depth info if needed, though the main execute handles the check
+        # payload["recursion_depth"] = current_depth + 1 # Not strictly needed in payload
+
+        logger.info(f"Making self-call to {target_url} with strategy 	{payload.get(	'strategy'	)}	 (Depth: {current_depth + 1})")
+        try:
+            response = await self.http_client.post(target_url, json=payload, timeout=60.0) # Add timeout
+            response.raise_for_status() # Raise exception for 4xx/5xx errors
+            response_data = response.json()
+            # Return the inner result or error
+            # Check if the response contains the expected structure
+            if "result" in response_data:
+                return response_data["result"] # Return the nested result directly
+            elif "error" in response_data:
+                 return {"error": response_data["error"]}
+            else:
+                # Handle unexpected response structure
+                logger.warning(f"Self-call response structure unexpected: {response_data}")
+                return {"error": "Unexpected response structure from self-call", "raw_response": response_data}
+
+        except httpx.RequestError as e:
+            logger.error(f"Self-call HTTP request failed: {e}")
+            return {"error": f"Self-call connection error: {str(e)}"}
+        except httpx.HTTPStatusError as e:
+            logger.error(f"Self-call failed with status {e.response.status_code}: {e.response.text}")
+            try:
+                error_detail = e.response.json().get("detail", e.response.text)
+            except Exception:
+                error_detail = e.response.text
+            return {"error": f"Self-call failed: {error_detail}"}
+        except Exception as e:
+            logger.exception(f"Unexpected error during self-call: {e}")
+            return {"error": f"Unexpected error during self-call: {str(e)}"}
+
+    # --- Strategy Implementations ---
+
+    async def _simple_route_strategy(self, request: Dict[str, Any], session_id: str, recursion_depth: int) -> Dict[str, Any]:
+        """Basic strategy: Route to a requested adapter or fall back to the first available.
+
+        Routing priority:
+        1. payload["adapter"] when present and registered (e.g. "videoagentadapter")
+        2. payload["adapter_preference"] (legacy behavior)
+        3. First available adapter.
+        """
+        adapters = self.integration_manager.get_all_adapters()
+        payload = request.get("payload", {}) or {}
+
+        # Prefer explicit adapter name if provided (e.g. "videoagentadapter")
+        explicit_adapter = payload.get("adapter")
+        adapter_preference = payload.get("adapter_preference")
+
+        adapter_name_to_use: Optional[str] = None
+        if explicit_adapter and explicit_adapter in adapters:
+            adapter_name_to_use = explicit_adapter
+            logger.info(f"Simple route: Using explicit adapter \t{adapter_name_to_use}\t from payload['adapter']")
+        elif adapter_preference and adapter_preference in adapters:
+            adapter_name_to_use = adapter_preference
+            logger.info(f"Simple route: Using preferred adapter \t{adapter_name_to_use}\t from payload['adapter_preference']")
+        elif adapters:
+            adapter_name_to_use = list(adapters.keys())[0]
+            logger.info(f"Simple route: Using first available adapter \t{adapter_name_to_use}\t (no explicit adapter specified)")
+        else:
+            return {"error": "No adapters available"}
+
+        adapter = adapters[adapter_name_to_use]
+
+        try:
+            payload_data = request.get("payload")
+            if isinstance(payload_data, dict):
+                # For tool-style adapters (like VideoAgentAdapter) we pass the payload dict directly.
+                adapter_input = payload_data
+            elif isinstance(payload_data, str):
+                adapter_input = {"prompt": payload_data}
+            else:
+                prompt_data = request.get("prompt")  # Check for prompt directly if payload isn't helpful
+                if isinstance(prompt_data, str):
+                    adapter_input = {"prompt": prompt_data}
+                else:
+                    logger.warning("Simple route: No valid 'payload' dict or 'prompt' string found. Using default.")
+                    adapter_input = {"prompt": "Default prompt"}
+
+            logger.info(f"[Type Check] Type of adapter_input before call: {type(adapter_input)}")
+            if not isinstance(adapter_input, dict):
+                logger.error(f"[Type Error] adapter_input is not a dict! Value: {adapter_input}")
+
+            logger.info(f"Calling adapter \t{adapter_name_to_use}\t with request_data={adapter_input}, session_id={session_id}, kwargs={{}}")
+            response = await adapter.execute(request_data=adapter_input, session_id=session_id)
+            # The adapter now returns the full structure, so return it directly
+            return {"result": response}  # Return the full adapter response
+
+        except Exception as e:
+            logger.exception(f"Error executing adapter \t{adapter_name_to_use}\t in simple_route: {e}")
+            return {"error": f"Adapter \t{adapter_name_to_use}\t execution failed: {str(e)}"}
+        if adapter_name_to_use and adapter_name_to_use in adapters:
+            first_adapter_name = adapter_name_to_use
+            logger.info(f"Simple route: Using preferred adapter \t{first_adapter_name}\t")
+        elif adapters:
+            first_adapter_name = list(adapters.keys())[0]
+            logger.info(f"Simple route: Using first available adapter \t{first_adapter_name}\t")
+        else:
+            return {"error": "No adapters available"}
+
+        adapter = adapters[first_adapter_name]
+
+        try:
+            payload_data = request.get("payload")
+            if isinstance(payload_data, dict):
+                adapter_input = payload_data
+            elif isinstance(payload_data, str):
+                adapter_input = {"prompt": payload_data}
+            else:
+                prompt_data = request.get("prompt") # Check for prompt directly if payload isn't helpful
+                if isinstance(prompt_data, str):
+                    adapter_input = {"prompt": prompt_data}
+                else:
+                    logger.warning("Simple route: No valid 'payload' dict or 'prompt' string found. Using default.")
+                    adapter_input = {"prompt": "Default prompt"}
+
+            logger.info(f"[Type Check] Type of adapter_input before call: {type(adapter_input)}")
+            if not isinstance(adapter_input, dict):
+                 logger.error(f"[Type Error] adapter_input is not a dict! Value: {adapter_input}")
+
+            logger.info(f"Calling adapter \t{first_adapter_name}\t with request_data={adapter_input}, session_id={session_id}, kwargs={{}}")
+            response = await adapter.execute(request_data=adapter_input, session_id=session_id)
+            # The adapter now returns the full structure, so return it directly
+            return {"result": response} # Return the full adapter response
+
+        except Exception as e:
+            logger.exception(f"Error executing adapter 	{first_adapter_name}	 in simple_route: {e}")
+            return {"error": f"Adapter 	{first_adapter_name}	 execution failed: {str(e)}"}
+
+    async def _synthesis_strategy(self, request: Dict[str, Any], session_id: str, recursion_depth: int) -> Dict[str, Any]:
+        """Experimental strategy: Combine DummyAdapter and SentimentDummyAdapter."""
+        logger.info("Executing synthesis strategy")
+        text_adapter = self.integration_manager.get_adapter("dummyadapter") # Use lowercase name
+        sentiment_adapter = self.integration_manager.get_adapter("sentimentdummyadapter") # Use lowercase name
+
+        if not text_adapter or not sentiment_adapter:
+            return {"error": "Required adapters (dummyadapter, sentimentdummyadapter) not found for synthesis strategy."}
+
+        text_input = request.get("payload", "Default synthesis text")
+
+        try:
+            text_result_full = await text_adapter.execute(request_data=text_input, session_id=session_id)
+            logger.info(f"Synthesis: Got text result: {text_result_full}")
+            text_output = text_result_full.get("result", {}).get("text", "<Text generation failed>")
+
+            # Pass the generated text to the sentiment adapter
+            sentiment_input_data = {"prompt": text_output} # Pass as prompt
+            sentiment_result_full = await sentiment_adapter.execute(request_data=sentiment_input_data, session_id=session_id)
+            logger.info(f"Synthesis: Got sentiment result: {sentiment_result_full}")
+            sentiment_output = sentiment_result_full.get("result", {}).get("sentiment", "<Sentiment analysis failed>")
+
+            combined_result = f"Generated Text: 	{text_output}	 | Sentiment Analysis: 	{sentiment_output}	"
+            return {"result": combined_result, "strategy": "synthesize_sentiment"}
+
+        except Exception as e:
+            logger.exception(f"Error during synthesis strategy: {e}")
+            return {"error": f"Synthesis strategy failed: {str(e)}"}
+
+    async def _self_critique_strategy(self, request: Dict[str, Any], session_id: str, recursion_depth: int) -> Dict[str, Any]:
+        """Strategy to critique a given input using another AI call (potentially self-call)."""
+        logger.info("Executing self-critique strategy")
+
+        text_to_critique = request.get("payload", {}).get("text_to_critique")
+        critique_adapter_pref = request.get("payload", {}).get("critique_adapter", "dummyadapter") # Default to dummy
+
+        if not text_to_critique:
+            return {"error": "Missing 	text_to_critique	 in payload for self_critique strategy"}
+
+        critique_prompt = f"Critically analyze the following text. Identify weaknesses, potential biases, alternative perspectives, and suggest improvements:\n\n---\n{text_to_critique}\n---\n\nCritique:"
+
+        critique_request_payload = {
+            "strategy": "simple_route",
+            "payload": {
+                "prompt": critique_prompt,
+                "adapter_preference": critique_adapter_pref # Specify which adapter should critique
+            }
+        }
+
+        logger.info(f"[_self_critique] Requesting critique using adapter: {critique_adapter_pref}")
+        critique_result = await self._make_self_call(critique_request_payload, session_id, recursion_depth)
+
+        if "error" in critique_result:
+            return {"error": f"Self-critique failed during critique generation: {critique_result.get('error', 'Unknown error')}"}
+
+        # The result from _make_self_call is already the nested 'result' part
+        return {
+            "original_text": text_to_critique,
+            "critique": critique_result, # critique_result is the full response from the critique adapter
+            "strategy": "self_critique"
+        }
+
+    async def _multi_engine_ideation_strategy(self, request: Dict[str, Any], session_id: str, recursion_depth: int) -> Dict[str, Any]:
+        """Novel strategy: Four engines generate ideas, then critique each other round-robin."""
+        logger.info("Executing Multi-Engine Ideation strategy")
+
+        topic = request.get("payload", {}).get("topic")
+        if not topic:
+            return {"error": "Missing 	'topic'	 in payload for multi_engine_ideation strategy"}
+
+        engine_adapter_names = [
+            "analogyadapter",
+            "mutationadapter",
+            "crossdomainadapter",
+            "constraintrelaxationadapter"
+        ]
+
+        # 1. Get Adapters
+        adapters = {}
+        missing_adapters = []
+        for name in engine_adapter_names:
+            adapter = self.integration_manager.get_adapter(name)
+            if adapter:
+                adapters[name] = adapter
+            else:
+                missing_adapters.append(name)
+
+        if missing_adapters:
+            return {"error": f"Missing required ideation adapters: {', '.join(missing_adapters)}"}
+
+        # 2. Generate Initial Ideas Concurrently
+        logger.info(f"Generating initial ideas for topic: {topic}")
+        idea_tasks = []
+        for name, adapter in adapters.items():
+            idea_tasks.append(adapter.execute(request_data={"prompt": topic}, session_id=session_id))
+
+        initial_results = await asyncio.gather(*idea_tasks, return_exceptions=True)
+
+        ideas = {}
+        errors = {}
+        for i, result in enumerate(initial_results):
+            adapter_name = engine_adapter_names[i]
+            if isinstance(result, Exception):
+                logger.error(f"Error generating idea from {adapter_name}: {result}")
+                errors[adapter_name] = str(result)
+            elif result.get("status") == "success":
+                ideas[adapter_name] = result # Store the full result
+            else:
+                logger.error(f"Failed idea generation from {adapter_name}: {result.get('error', 'Unknown error')}")
+                errors[adapter_name] = result.get('error', 'Unknown error')
+
+        if not ideas:
+             return {"error": "All ideation engines failed to generate initial ideas.", "details": errors}
+
+        # 3. Perform Round-Robin Critique using Self-Critique Strategy
+        logger.info("Performing round-robin critique")
+        critique_tasks = []
+        critiqued_ideas = {} # Store original idea + critique
+
+        adapter_list = list(ideas.keys()) # Adapters that successfully generated ideas
+        num_adapters = len(adapter_list)
+
+        for i in range(num_adapters):
+            current_adapter_name = adapter_list[i]
+            idea_to_critique_full = ideas[current_adapter_name]
+            idea_text = idea_to_critique_full.get("result", {}).get("text", "<Idea text missing>")
+
+            # Next adapter in the list critiques this idea (wraps around)
+            critique_adapter_name = adapter_list[(i + 1) % num_adapters]
+
+            logger.info(f"Tasking {critique_adapter_name} to critique idea from {current_adapter_name}")
+
+            critique_payload = {
+                "strategy": "self_critique",
+                "payload": {
+                    "text_to_critique": idea_text,
+                    "critique_adapter": critique_adapter_name # Specify the critiquing adapter
+                }
+            }
+            # Use _make_self_call to invoke the self_critique strategy internally
+            critique_tasks.append(self._make_self_call(critique_payload, session_id, recursion_depth))
+
+        critique_results = await asyncio.gather(*critique_tasks, return_exceptions=True)
+
+        # 4. Combine Results
+        final_output = {
+            "topic": topic,
+            "ideation_results": [],
+            "strategy": "multi_engine_ideation",
+            "errors": errors # Include initial generation errors
+        }
+
+        for i in range(num_adapters):
+            current_adapter_name = adapter_list[i]
+            original_idea_full = ideas[current_adapter_name]
+            critique_result = critique_results[i]
+
+            critique_data = None
+            critique_error = None
+            if isinstance(critique_result, Exception):
+                critique_error = f"Critique generation failed: {str(critique_result)}"
+                logger.error(f"Error during critique task for {current_adapter_name}'s idea: {critique_error}")
+            elif "error" in critique_result:
+                critique_error = f"Critique generation error: {critique_result['error']}"
+                logger.error(f"Error reported by critique task for {current_adapter_name}'s idea: {critique_error}")
+            else:
+                # critique_result should be the dict returned by _self_critique
+                # containing 'original_text' and 'critique' (which is the adapter response)
+                critique_data = critique_result.get("critique") # Get the critique adapter's response
+
+            final_output["ideation_results"].append({
+                "engine": current_adapter_name,
+                "idea": original_idea_full,
+                "critique_by": adapter_list[(i + 1) % num_adapters],
+                "critique_result": critique_data,
+                "critique_error": critique_error
+            })
+
+        return {"result": final_output}
+
+
+    # --- Cleanup ---
+    async def close(self):
+        """Close the HTTP client when the application shuts down."""
+        await self.http_client.aclose()
+        logger.info("HTTP client closed.")
+
+# Modify main.py to call engine.close() on shutdown
+
